@@ -1,0 +1,18 @@
+# Defaults. Environment files (values-dev.yaml, values-gpu.yaml) override these.
+
+agent:
+  replicas: 1
+  image:
+    repository: scout-agent
+    tag: "0.1.1"
+    pullPolicy: IfNotPresent
+  model:
+    baseUrl: http://sim-model-server/v1
+    name: Qwen/Qwen3-0.6B
+  topK: 4
+  resources:
+    requests:
+      cpu: 250m
+      memory: 384Mi
+    limits:
+      memory: 768Mi

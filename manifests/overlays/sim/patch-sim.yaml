@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-server
+spec:
+  template:
+    spec:
+      containers:
+        - name: model-server
+          args:
+            - --config=/etc/sim/config.yaml
+            - --v=4
+          resources:
+            requests:
+              memory: 64Mi
+              cpu: 50m
+            limits:
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /health/ready
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /etc/sim
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: config

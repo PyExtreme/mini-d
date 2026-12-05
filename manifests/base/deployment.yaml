@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: model-server
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: model-server
+          image: REPLACE_MODEL_SERVER_IMAGE
+          ports:
+            - containerPort: 8000
+              name: http
+          startupProbe:
+            httpGet:
+              path: /v1/models
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /v1/models
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http

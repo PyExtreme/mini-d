@@ -1,0 +1,9 @@
+model: Qwen/Qwen3-0.6B
+port: 8000
+mode: random
+max-num-seqs: 5
+time-to-first-token: 200ms
+time-to-first-token-std-dev: 50ms
+inter-token-latency: 30ms
+inter-token-latency-std-dev: 5ms
+startup-duration: 60s
