@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: scout
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:PyExtreme/mini-d.git
+    targetRevision: main
+    path: charts/scout
+    helm:
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

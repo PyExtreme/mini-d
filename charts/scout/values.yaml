@@ -9,7 +9,7 @@ agent:
   model:
     baseUrl: http://sim-model-server/v1
     name: Qwen/Qwen3-0.6B
-  topK: 4
+  topK: 3
   resources:
     requests:
       cpu: 250m
