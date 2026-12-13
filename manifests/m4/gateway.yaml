@@ -1,0 +1,39 @@
+# Platform team: which controller runs gateways, and one shared gateway.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: envoy
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: mini-d
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 8080 # k3s's Traefik already holds 80/443 on the node
+---
+# App team: send this gateway's traffic to the llm-d router (EPP + its Envoy),
+# which picks a vLLM pod from the InferencePool on every request.
+# M4.1 pointed this at the plain Service gpu-vllm-model-server:80.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: llm
+spec:
+  parentRefs:
+    - name: mini-d
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /v1
+      backendRefs:
+        - name: mini-d-router-epp
+          port: 8081
+      timeouts:
+        request: 300s
