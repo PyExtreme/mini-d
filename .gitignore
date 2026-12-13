@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .venv/
 .oss/
+
+# Local only, never commit
+docs/
+cluster/aws/
+NOTES.md

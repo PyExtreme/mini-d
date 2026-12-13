@@ -1,0 +1,27 @@
+mini-d
+Copyright 2026 The mini-d Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party content
+-------------------
+
+scout/agent/data/ bundles documents used as the scout agent's sample
+retrieval corpus. They are copied unmodified from the projects below and
+remain under their original licenses.
+
+k8s-configmap.md, k8s-deployment.md, k8s-pods.md, k8s-probes.md, k8s-service.md
+  Source:  Kubernetes documentation, https://github.com/kubernetes/website
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0),
+           https://creativecommons.org/licenses/by/4.0/
+  Copyright The Kubernetes Authors.
+
+llm-d-readme.md
+  Source:  https://github.com/llm-d/llm-d
+  License: Apache License, Version 2.0
+  Copyright The llm-d Authors.
+
+llm-d-inference-sim-readme.md
+  Source:  https://github.com/llm-d/llm-d-inference-sim
+  License: Apache License, Version 2.0
+  Copyright The llm-d Authors.
