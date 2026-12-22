@@ -1,0 +1,92 @@
+# Headless Service over the simulator pods: its DNS name returns one IP per
+# Ready pod, which is how the picker finds them. No virtual IP, no kube-proxy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sim-pool
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: model-server
+    mini-d/variant: sim
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+# Envoy + picker in one pod, like the llm-d router's standalone mode.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mini-picker
+  labels:
+    app: mini-picker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mini-picker
+  template:
+    metadata:
+      labels:
+        app: mini-picker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: picker
+          image: mini-d-picker:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["--pool-host=sim-pool", "--target-port=8000", "--poll=100ms"]
+          ports:
+            - { name: grpc, containerPort: 9002 }
+            - { name: debug, containerPort: 8081 }
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /readyz, port: debug }
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: { path: /healthz, port: debug }
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+        - name: envoy
+          image: docker.io/envoyproxy/envoy:distroless-v1.39.6
+          args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warn"]
+          ports:
+            - { name: http, containerPort: 8080 }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          readinessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 5
+          securityContext:
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: envoy-config, mountPath: /etc/envoy }
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: mini-picker-envoy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mini-picker
+spec:
+  selector:
+    app: mini-picker
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

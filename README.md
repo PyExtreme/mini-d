@@ -9,6 +9,7 @@ A small, end-to-end AI platform on Kubernetes, built one layer at a time to lear
 | `cluster/kind.yaml` | Local kind cluster (1 control plane, 2 workers) |
 | `manifests/base`, `manifests/overlays/{sim,cpu-vllm,gpu-vllm}` | Model server in three variants via kustomize |
 | `manifests/m1`, `m3`, `m4` | Phase manifests: simulator, GPU time-slicing, Gateway + llm-d router |
+| `picker` | Endpoint picker (Go): Envoy ext-proc server that routes on queue length and KV-cache use |
 | `scout/agent` | Small RAG agent (Python) backed by Qdrant |
 | `charts/scout`, `gitops/scout.yaml` | Helm chart and Argo CD Application for scout |
 
