@@ -12,6 +12,10 @@ import (
 	"time"
 )
 
+// settle is how long a picked request may take to show up in the pod's
+// metrics. A scrape only clears picks older than this.
+const settle = 20 * time.Millisecond
+
 // Pool keeps the list of model server pods and their latest metrics.
 // Pods are found by resolving a headless Service: its DNS name returns one
 // address per Ready pod.
@@ -20,6 +24,9 @@ type Pool struct {
 	port     string // model server port, e.g. 8000
 	interval time.Duration
 	client   *http.Client
+
+	countInFlight bool
+	pickMu        sync.Mutex // makes choosing a pod and counting the pick one step
 
 	mu  sync.RWMutex
 	eps map[string]*endpoint
@@ -34,6 +41,23 @@ type endpoint struct {
 	at    time.Time
 	err   error
 	picks uint64
+	sent  []time.Time // picks no scrape has caught up with yet, oldest first
+}
+
+// observe stores the result of a scrape that began at start.
+func (ep *endpoint) observe(m Metrics, err error, start time.Time) {
+	ep.mu.Lock()
+	defer ep.mu.Unlock()
+	ep.err = err
+	if err != nil {
+		return
+	}
+	ep.m, ep.at = m, time.Now()
+	i := 0
+	for i < len(ep.sent) && start.Sub(ep.sent[i]) >= settle {
+		i++
+	}
+	ep.sent = ep.sent[i:]
 }
 
 func NewPool(host, port string, interval time.Duration) *Pool {
@@ -43,6 +67,8 @@ func NewPool(host, port string, interval time.Duration) *Pool {
 		interval: interval,
 		client:   &http.Client{Timeout: interval},
 		eps:      map[string]*endpoint{},
+
+		countInFlight: true,
 	}
 }
 
@@ -96,13 +122,9 @@ func (p *Pool) poll(ctx context.Context, ep *endpoint) {
 	t := time.NewTicker(p.interval)
 	defer t.Stop()
 	for {
+		start := time.Now()
 		m, err := p.scrape(ctx, ep.addr)
-		ep.mu.Lock()
-		if err == nil {
-			ep.m, ep.at = m, time.Now()
-		}
-		ep.err = err
-		ep.mu.Unlock()
+		ep.observe(m, err, start)
 		select {
 		case <-ctx.Done():
 			return
@@ -141,12 +163,24 @@ func (p *Pool) Candidates(maxAge time.Duration) []Candidate {
 	for _, ep := range p.eps {
 		ep.mu.Lock()
 		if !ep.at.IsZero() && now.Sub(ep.at) <= maxAge {
-			out = append(out, Candidate{Addr: ep.addr, M: ep.m})
+			out = append(out, Candidate{Addr: ep.addr, M: ep.m, InFlight: len(ep.sent)})
 		}
 		ep.mu.Unlock()
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Addr < out[j].Addr })
 	return out
+}
+
+// Pick chooses a pod and counts the request against it.
+func (p *Pool) Pick(maxAge time.Duration, w Weights, tieBreak func(n int) int) (string, []Candidate, []float64) {
+	p.pickMu.Lock()
+	defer p.pickMu.Unlock()
+	cands := p.Candidates(maxAge)
+	addr, scores := pick(cands, w, tieBreak)
+	if addr != "" {
+		p.countPick(addr)
+	}
+	return addr, cands, scores
 }
 
 func (p *Pool) countPick(addr string) {
@@ -155,6 +189,9 @@ func (p *Pool) countPick(addr string) {
 	if ep, ok := p.eps[addr]; ok {
 		ep.mu.Lock()
 		ep.picks++
+		if p.countInFlight {
+			ep.sent = append(ep.sent, time.Now())
+		}
 		ep.mu.Unlock()
 	}
 }
@@ -165,6 +202,7 @@ type EndpointStatus struct {
 	Waiting   float64 `json:"waiting"`
 	Running   float64 `json:"running"`
 	KVUsage   float64 `json:"kv_usage"`
+	InFlight  int     `json:"in_flight"`
 	AgeMillis int64   `json:"metrics_age_ms"`
 	Picks     uint64  `json:"picks"`
 	Error     string  `json:"error,omitempty"`
@@ -177,7 +215,7 @@ func (p *Pool) Status() []EndpointStatus {
 	for _, ep := range p.eps {
 		ep.mu.Lock()
 		s := EndpointStatus{Addr: ep.addr, Waiting: ep.m.Waiting, Running: ep.m.Running,
-			KVUsage: ep.m.KVUsage, AgeMillis: time.Since(ep.at).Milliseconds(), Picks: ep.picks}
+			KVUsage: ep.m.KVUsage, InFlight: len(ep.sent), AgeMillis: time.Since(ep.at).Milliseconds(), Picks: ep.picks}
 		if ep.err != nil {
 			s.Error = ep.err.Error()
 		}
