@@ -1,0 +1,18 @@
+# No render service: the simulator splits text into word tokens itself, which
+# needs a model name that isn't a Hugging Face repo id.
+model: bench-sim
+port: 8000
+mode: random
+max-num-seqs: 5
+max-model-len: 8192
+# TTFT = overhead + uncached prompt tokens x time per token. Don't set
+# time-to-first-token here, it would make cache hits free of effect.
+latency-calculator: per-token
+prefill-overhead: 30ms
+prefill-time-per-token: 200us
+inter-token-latency: 20ms
+inter-token-latency-std-dev: 2ms
+kvcache:
+  enable-kvcache: true
+  kv-cache-size: 1024 # blocks per pod: 16k tokens, about 8 of the system prompts
+  block-size: 16

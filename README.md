@@ -10,6 +10,7 @@ A small, end-to-end AI platform on Kubernetes, built one layer at a time to lear
 | `manifests/base`, `manifests/overlays/{sim,cpu-vllm,gpu-vllm}` | Model server in three variants via kustomize |
 | `manifests/m1`, `m3`, `m4` | Phase manifests: simulator, GPU time-slicing, Gateway + llm-d router |
 | `picker` | Endpoint picker (Go): Envoy ext-proc server that routes on queue length, KV-cache use and prompt prefix |
+| `bench` | Benchmark: plain Service vs picker vs picker with prefix affinity |
 | `scout/agent` | Small RAG agent (Python) backed by Qdrant |
 | `charts/scout`, `gitops/scout.yaml` | Helm chart and Argo CD Application for scout |
 

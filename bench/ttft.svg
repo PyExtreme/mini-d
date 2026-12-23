@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 432" width="960" height="432" font-family="system-ui, -apple-system, Segoe UI, sans-serif" role="img" aria-label="Time to first token by setup and load">
+<rect width="960" height="432" fill="#ffffff"/>
+<text x="20" y="30" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Time to first token, by how requests are routed</text>
+<rect x="20" y="46" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="38" y="56" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">Kubernetes Service</text>
+<rect x="178.8" y="46" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="196.8" y="56" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">Picker, queue + KV only</text>
+<rect x="370.6" y="46" width="12" height="12" rx="3" fill="#00b894"/>
+<text x="388.6" y="56" font-size="12" fill="#666666" text-anchor="start" font-weight="normal">Picker + prefix affinity</text>
+<text x="190" y="90" font-size="13" fill="#191919" text-anchor="start" font-weight="600">p50 (typical request)</text>
+<line x1="190.0" x2="190.0" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="190.0" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0 s</text>
+<line x1="272.5" x2="272.5" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="272.5" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">1 s</text>
+<line x1="355.0" x2="355.0" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="355.0" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">2 s</text>
+<line x1="437.5" x2="437.5" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="437.5" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">3 s</text>
+<line x1="520.0" x2="520.0" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="520.0" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">4 s</text>
+<text x="20" y="137" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">16 prompts, 9 req/s</text>
+<text x="20" y="154" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">more than one pod can cache</text>
+<path d="M190 112h32.7q4 0 4 4v10q0 4 -4 4h-32.7z" fill="#257de0"/>
+<text x="232.7" y="125" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">445 ms</text>
+<path d="M190 132h32.7q4 0 4 4v10q0 4 -4 4h-32.7z" fill="#f47230"/>
+<text x="232.7" y="145" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">445 ms</text>
+<path d="M190 152h1.9q1.8975 0 1.8975 1.8975v14.205q0 1.8975 -1.8975 1.8975h-1.9z" fill="#00b894"/>
+<text x="199.8" y="165" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">46 ms</text>
+<text x="20" y="225" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">16 prompts, 14 req/s</text>
+<text x="20" y="242" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">close to full capacity</text>
+<path d="M190 200h87.8q4 0 4 4v10q0 4 -4 4h-87.8z" fill="#257de0"/>
+<text x="287.8" y="213" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">1113 ms</text>
+<path d="M190 220h74.0q4 0 4 4v10q0 4 -4 4h-74.0z" fill="#f47230"/>
+<text x="274.0" y="233" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">946 ms</text>
+<path d="M190 240h10.8q4 0 4 4v10q0 4 -4 4h-10.8z" fill="#00b894"/>
+<text x="210.8" y="253" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">180 ms</text>
+<text x="20" y="313" font-size="13" fill="#191919" text-anchor="start" font-weight="normal">4 prompts, 9 req/s</text>
+<text x="20" y="330" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">every pod can cache them all</text>
+<path d="M190 288h1.9q1.85625 0 1.85625 1.85625v14.2875q0 1.85625 -1.85625 1.85625h-1.9z" fill="#257de0"/>
+<text x="199.7" y="301" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">45 ms</text>
+<path d="M190 308h1.9q1.8975 0 1.8975 1.8975v14.205q0 1.8975 -1.8975 1.8975h-1.9z" fill="#f47230"/>
+<text x="199.8" y="321" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">46 ms</text>
+<path d="M190 328h1.9q1.8975 0 1.8975 1.8975v14.205q0 1.8975 -1.8975 1.8975h-1.9z" fill="#00b894"/>
+<text x="199.8" y="341" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">46 ms</text>
+<text x="570" y="90" font-size="13" fill="#191919" text-anchor="start" font-weight="600">p99 (slowest 1%)</text>
+<line x1="570.0" x2="570.0" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="570.0" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">0 s</text>
+<line x1="652.5" x2="652.5" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="652.5" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">1 s</text>
+<line x1="735.0" x2="735.0" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="735.0" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">2 s</text>
+<line x1="817.5" x2="817.5" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="817.5" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">3 s</text>
+<line x1="900.0" x2="900.0" y1="102" y2="364" stroke="#e4e4e4"/>
+<text x="900.0" y="382" font-size="11" fill="#666666" text-anchor="middle" font-weight="normal">4 s</text>
+<path d="M570 112h85.0q4 0 4 4v10q0 4 -4 4h-85.0z" fill="#257de0"/>
+<text x="665.0" y="125" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">1079 ms</text>
+<path d="M570 132h54.7q4 0 4 4v10q0 4 -4 4h-54.7z" fill="#f47230"/>
+<text x="634.7" y="145" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">711 ms</text>
+<path d="M570 152h39.7q4 0 4 4v10q0 4 -4 4h-39.7z" fill="#00b894"/>
+<text x="619.7" y="165" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">530 ms</text>
+<path d="M570 200h309.7q4 0 4 4v10q0 4 -4 4h-309.7z" fill="#257de0"/>
+<text x="889.7" y="213" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">3803 ms</text>
+<path d="M570 220h182.9q4 0 4 4v10q0 4 -4 4h-182.9z" fill="#f47230"/>
+<text x="762.9" y="233" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">2265 ms</text>
+<path d="M570 240h81.3q4 0 4 4v10q0 4 -4 4h-81.3z" fill="#00b894"/>
+<text x="661.3" y="253" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">1034 ms</text>
+<path d="M570 288h43.0q4 0 4 4v10q0 4 -4 4h-43.0z" fill="#257de0"/>
+<text x="623.0" y="301" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">570 ms</text>
+<path d="M570 308h32.9q4 0 4 4v10q0 4 -4 4h-32.9z" fill="#f47230"/>
+<text x="612.9" y="321" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">447 ms</text>
+<path d="M570 328h56.8q4 0 4 4v10q0 4 -4 4h-56.8z" fill="#00b894"/>
+<text x="636.8" y="341" font-size="11" fill="#191919" text-anchor="start" font-weight="normal">737 ms</text>
+<text x="20" y="416" font-size="11" fill="#666666" text-anchor="start" font-weight="normal">900 requests per bar. Simulated model servers (llm-d-inference-sim), 3 pods per setup, not real GPUs.</text>
+</svg>
