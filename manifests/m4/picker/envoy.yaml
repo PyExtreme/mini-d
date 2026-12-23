@@ -14,6 +14,8 @@ data:
     static_resources:
       listeners:
         - name: http
+          # The picker needs the whole body to see the prompt. Larger requests get a 413.
+          per_connection_buffer_limit_bytes: 4194304
           address:
             socket_address: { address: 0.0.0.0, port_value: 8080 }
           filter_chains:
@@ -41,7 +43,7 @@ data:
                           processing_mode:
                             request_header_mode: SEND
                             response_header_mode: SKIP
-                            request_body_mode: NONE
+                            request_body_mode: BUFFERED
                             response_body_mode: NONE
                           message_timeout: 1s
                           failure_mode_allow: false

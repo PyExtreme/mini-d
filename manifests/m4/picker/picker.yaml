@@ -37,7 +37,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: picker
-          image: mini-d-picker:0.2.0
+          image: mini-d-picker:0.3.0
           imagePullPolicy: IfNotPresent
           args: ["--pool-host=sim-pool", "--target-port=8000", "--poll=100ms"]
           ports:
