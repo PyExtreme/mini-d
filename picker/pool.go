@@ -26,7 +26,7 @@ type Pool struct {
 	client   *http.Client
 
 	countInFlight bool
-	pickMu        sync.Mutex // makes choosing a pod and counting the pick one step
+	pickMu        sync.Mutex // makes choosing a pod and recording the pick one step
 
 	mu  sync.RWMutex
 	eps map[string]*endpoint
@@ -42,6 +42,8 @@ type endpoint struct {
 	err   error
 	picks uint64
 	sent  []time.Time // picks no scrape has caught up with yet, oldest first
+
+	prefixes *prefixIndex // guarded by Pool.pickMu
 }
 
 // observe stores the result of a scrape that began at start.
@@ -111,7 +113,7 @@ func (p *Pool) resolve(ctx context.Context) {
 			continue
 		}
 		epCtx, cancel := context.WithCancel(ctx)
-		ep := &endpoint{addr: addr, cancel: cancel}
+		ep := &endpoint{addr: addr, cancel: cancel, prefixes: newPrefixIndex(indexBlocks)}
 		p.eps[addr] = ep
 		go p.poll(epCtx, ep)
 		log.Printf("endpoint added: %s", addr)
@@ -171,22 +173,37 @@ func (p *Pool) Candidates(maxAge time.Duration) []Candidate {
 	return out
 }
 
-// Pick chooses a pod and counts the request against it.
-func (p *Pool) Pick(maxAge time.Duration, w Weights, tieBreak func(n int) int) (string, []Candidate, []float64) {
+// Pick chooses a pod for a prompt and records the request against it.
+func (p *Pool) Pick(maxAge time.Duration, w Weights, blocks []uint64, tieBreak func(n int) int) (string, []Candidate, []float64) {
 	p.pickMu.Lock()
 	defer p.pickMu.Unlock()
 	cands := p.Candidates(maxAge)
+	p.matchPrefixes(cands, blocks)
 	addr, scores := pick(cands, w, tieBreak)
 	if addr != "" {
-		p.countPick(addr)
+		p.recordPick(addr, blocks)
 	}
 	return addr, cands, scores
 }
 
-func (p *Pool) countPick(addr string) {
+func (p *Pool) matchPrefixes(cands []Candidate, blocks []uint64) {
+	if len(blocks) == 0 {
+		return
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	for i, c := range cands {
+		if ep, ok := p.eps[c.Addr]; ok {
+			cands[i].Prefix = float64(ep.prefixes.match(blocks)) / float64(len(blocks))
+		}
+	}
+}
+
+func (p *Pool) recordPick(addr string, blocks []uint64) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	if ep, ok := p.eps[addr]; ok {
+		ep.prefixes.add(blocks)
 		ep.mu.Lock()
 		ep.picks++
 		if p.countInFlight {

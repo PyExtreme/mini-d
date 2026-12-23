@@ -16,7 +16,7 @@ import (
 func poolWith(eps map[string]Metrics) *Pool {
 	p := NewPool("unused", "8000", 100*time.Millisecond)
 	for addr, m := range eps {
-		p.eps[addr] = &endpoint{addr: addr, cancel: func() {}, m: m, at: time.Now()}
+		p.eps[addr] = &endpoint{addr: addr, cancel: func() {}, m: m, at: time.Now(), prefixes: newPrefixIndex(indexBlocks)}
 	}
 	return p
 }
@@ -28,7 +28,7 @@ func TestRouteSetsDestinationHeader(t *testing.T) {
 	})
 	s := &picker{pool: p, weights: Weights{Queue: 1, KV: 1}, header: "x-gateway-destination-endpoint", maxAge: time.Second}
 
-	hr := s.route().GetRequestHeaders()
+	hr := s.route(nil, headersResponse).GetRequestHeaders()
 	if hr == nil {
 		t.Fatal("expected a request headers response")
 	}
@@ -49,7 +49,7 @@ func TestRouteSkipsStaleMetricsAnd503sWhenNoneLeft(t *testing.T) {
 	p.eps["10.0.0.1:8000"].at = time.Now().Add(-5 * time.Second)
 	s := &picker{pool: p, weights: Weights{Queue: 1, KV: 1}, header: "x", maxAge: time.Second}
 
-	ir := s.route().GetImmediateResponse()
+	ir := s.route(nil, headersResponse).GetImmediateResponse()
 	if ir == nil || ir.Status.Code != typev3.StatusCode_ServiceUnavailable {
 		t.Fatalf("want an immediate 503, got %v", ir)
 	}
@@ -84,7 +84,7 @@ func TestBurstBetweenScrapesSpreadsEvenly(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s.route()
+			s.route(nil, headersResponse)
 		}()
 	}
 	wg.Wait()
@@ -99,7 +99,7 @@ func TestBurstDoesNotAllGoToTheShortestQueue(t *testing.T) {
 	p := poolWith(map[string]Metrics{"10.0.0.1:8000": {Waiting: 0}, "10.0.0.2:8000": {Waiting: 2}})
 	s := &picker{pool: p, weights: Weights{Queue: 1}, header: "x", maxAge: time.Minute}
 	for range 10 {
-		s.route()
+		s.route(nil, headersResponse)
 	}
 	// 0 and 2 waiting plus 10 new requests levels out at 6 and 6.
 	if st := p.Status(); st[0].Picks != 6 || st[1].Picks != 4 {
