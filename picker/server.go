@@ -61,8 +61,7 @@ func (s *picker) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 }
 
 func (s *picker) route() *extprocv3.ProcessingResponse {
-	cands := s.pool.Candidates(s.maxAge)
-	addr, scores := pick(cands, s.weights, rand.IntN)
+	addr, cands, scores := s.pool.Pick(s.maxAge, s.weights, rand.IntN)
 	if addr == "" {
 		log.Printf("no endpoint with fresh metrics, returning 503")
 		return &extprocv3.ProcessingResponse{Response: &extprocv3.ProcessingResponse_ImmediateResponse{
@@ -71,10 +70,9 @@ func (s *picker) route() *extprocv3.ProcessingResponse {
 				Body:   []byte("mini-d picker: no ready model server\n"),
 			}}}
 	}
-	s.pool.countPick(addr)
 	if s.verbose {
 		for i, c := range cands {
-			log.Printf("  %s waiting=%.0f running=%.0f kv=%.2f score=%.3f", c.Addr, c.M.Waiting, c.M.Running, c.M.KVUsage, scores[i])
+			log.Printf("  %s waiting=%.0f in_flight=%d running=%.0f kv=%.2f score=%.3f", c.Addr, c.M.Waiting, c.InFlight, c.M.Running, c.M.KVUsage, scores[i])
 		}
 		log.Printf("picked %s", addr)
 	}

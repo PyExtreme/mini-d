@@ -31,6 +31,7 @@ func main() {
 	maxAge := flag.Duration("max-age", time.Second, "ignore a pod whose last good scrape is older than this")
 	wq := flag.Float64("w-queue", 1, "weight of the queue score")
 	wkv := flag.Float64("w-kv", 1, "weight of the KV-cache score")
+	inFlight := flag.Bool("count-inflight", true, "count requests sent since the last scrape as queued")
 	header := flag.String("header", "x-gateway-destination-endpoint", "header that tells Envoy which pod to use")
 	verbose := flag.Bool("v", false, "log every decision with all scores")
 	flag.Parse()
@@ -39,6 +40,7 @@ func main() {
 	defer stop()
 
 	pool := NewPool(*poolHost, *port, *interval)
+	pool.countInFlight = *inFlight
 	go pool.Run(ctx, 2*time.Second)
 
 	srv := grpc.NewServer()

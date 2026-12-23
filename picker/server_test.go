@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,5 +72,51 @@ func TestScrape(t *testing.T) {
 	}
 	if m.Waiting != 7 || m.Running != 3 {
 		t.Fatalf("got %+v", m)
+	}
+}
+
+func TestBurstBetweenScrapesSpreadsEvenly(t *testing.T) {
+	p := poolWith(map[string]Metrics{"10.0.0.1:8000": {}, "10.0.0.2:8000": {}, "10.0.0.3:8000": {}})
+	s := &picker{pool: p, weights: Weights{Queue: 1, KV: 1}, header: "x", maxAge: time.Minute}
+
+	var wg sync.WaitGroup
+	for range 300 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.route()
+		}()
+	}
+	wg.Wait()
+	for _, ep := range p.Status() {
+		if ep.Picks != 100 {
+			t.Errorf("%s got %d of 300 requests, want 100", ep.Addr, ep.Picks)
+		}
+	}
+}
+
+func TestBurstDoesNotAllGoToTheShortestQueue(t *testing.T) {
+	p := poolWith(map[string]Metrics{"10.0.0.1:8000": {Waiting: 0}, "10.0.0.2:8000": {Waiting: 2}})
+	s := &picker{pool: p, weights: Weights{Queue: 1}, header: "x", maxAge: time.Minute}
+	for range 10 {
+		s.route()
+	}
+	// 0 and 2 waiting plus 10 new requests levels out at 6 and 6.
+	if st := p.Status(); st[0].Picks != 6 || st[1].Picks != 4 {
+		t.Errorf("picks = %d and %d, want 6 and 4", st[0].Picks, st[1].Picks)
+	}
+}
+
+func TestScrapeClearsOnlyPicksItCouldHaveSeen(t *testing.T) {
+	now := time.Now()
+	ep := &endpoint{sent: []time.Time{now.Add(-time.Second), now.Add(-settle / 2), now.Add(time.Millisecond)}}
+
+	ep.observe(Metrics{}, errors.New("timeout"), now)
+	if len(ep.sent) != 3 {
+		t.Fatalf("a failed scrape cleared picks: %d left, want 3", len(ep.sent))
+	}
+	ep.observe(Metrics{Waiting: 1}, nil, now)
+	if len(ep.sent) != 2 {
+		t.Fatalf("%d picks left, want the 2 the scrape was too early to see", len(ep.sent))
 	}
 }
