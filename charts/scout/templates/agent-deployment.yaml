@@ -21,6 +21,7 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
+      terminationGracePeriodSeconds: {{ .Values.agent.shutdown.gracePeriodSeconds }}
       containers:
         - name: scout
           image: "{{ .Values.agent.image.repository }}:{{ .Values.agent.image.tag }}"
@@ -35,6 +36,15 @@ spec:
               value: {{ .Values.agent.model.name | quote }}
             - name: SCOUT_TOP_K
               value: {{ .Values.agent.topK | quote }}
+            - name: SCOUT_MAX_TOKENS
+              value: {{ .Values.agent.maxTokens | quote }}
+            # Leave 5 s of the grace period for the lifespan shutdown.
+            - name: UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN
+              value: {{ sub (sub .Values.agent.shutdown.gracePeriodSeconds .Values.agent.shutdown.preStopSeconds) 5 | quote }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.agent.shutdown.preStopSeconds }}
           resources:
             {{- toYaml .Values.agent.resources | nindent 12 }}
           securityContext:

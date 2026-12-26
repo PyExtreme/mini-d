@@ -1,0 +1,12 @@
+# The sim overlay's simulator with slow decode, so a 300-token answer streams
+# for up to a minute and a rollout lands in the middle of some.
+model: Qwen/Qwen3-0.6B
+port: 8000
+mode: random
+max-num-seqs: 20
+max-model-len: 4096 # scout's prompt plus 300 tokens doesn't fit the default 1024
+time-to-first-token: 200ms
+time-to-first-token-std-dev: 50ms
+inter-token-latency: 200ms
+inter-token-latency-std-dev: 20ms
+startup-duration: 60s
