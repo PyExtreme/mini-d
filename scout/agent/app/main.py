@@ -76,8 +76,9 @@ def build_messages(question: str, hits: list[dict]) -> list[dict]:
     return [
         {
             "role": "system",
-            "content": "Answer using the context and, when you need to look at the cluster, "
-            "the tools. Cite the [source] you used. If neither has the answer, say so.",
+            "content": "Answer using the context and, when you need to look at the cluster "
+            "or compute something, the tools. Cite the [source] you used. If neither has the "
+            "answer, say so.",
         },
         {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"},
     ]
