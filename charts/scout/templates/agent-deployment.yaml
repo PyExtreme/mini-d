@@ -21,6 +21,8 @@ spec:
         runAsUser: 10001
         seccompProfile:
           type: RuntimeDefault
+      serviceAccountName: scout
+      automountServiceAccountToken: false
       terminationGracePeriodSeconds: {{ .Values.agent.shutdown.gracePeriodSeconds }}
       containers:
         - name: scout
@@ -38,6 +40,12 @@ spec:
               value: {{ .Values.agent.topK | quote }}
             - name: SCOUT_MAX_TOKENS
               value: {{ .Values.agent.maxTokens | quote }}
+            - name: SCOUT_MCP_SERVERS
+              value: docs=http://scout-docs/mcp,cluster=http://scout-cluster/mcp
+            - name: SCOUT_TOOL_ROUNDS
+              value: {{ .Values.agent.toolRounds | quote }}
+            - name: SCOUT_TOOL_CHOICE
+              value: {{ .Values.agent.toolChoice | quote }}
             # Leave 5 s of the grace period for the lifespan shutdown.
             - name: UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN
               value: {{ sub (sub .Values.agent.shutdown.gracePeriodSeconds .Values.agent.shutdown.preStopSeconds) 5 | quote }}

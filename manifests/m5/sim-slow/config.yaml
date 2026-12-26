@@ -4,7 +4,7 @@ model: Qwen/Qwen3-0.6B
 port: 8000
 mode: random
 max-num-seqs: 20
-max-model-len: 4096 # scout's prompt plus 300 tokens doesn't fit the default 1024
+max-model-len: 16384 # scout's prompt, tool results and 300 tokens; the default is 1024
 time-to-first-token: 200ms
 time-to-first-token-std-dev: 50ms
 inter-token-latency: 200ms

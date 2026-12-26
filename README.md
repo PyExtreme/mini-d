@@ -11,8 +11,9 @@ A small, end-to-end AI platform on Kubernetes, built one layer at a time to lear
 | `manifests/m1`, `m3`, `m4`, `m5` | Phase manifests: simulator, GPU time-slicing, Gateway + llm-d router, slow simulator for streaming tests |
 | `picker` | Endpoint picker (Go): Envoy ext-proc server that routes on queue length, KV-cache use and prompt prefix |
 | `bench` | Benchmark: plain Service vs picker vs picker with prefix affinity, and `stream_rollout.py`, which counts the scout streams that survive a rollout |
-| `scout/agent` | Small RAG agent (Python) backed by Qdrant, answers over SSE at `/ask/stream` |
-| `charts/scout`, `gitops/scout.yaml` | Helm chart and Argo CD Application for scout |
+| `scout/agent` | Small agent (Python): searches the docs, calls tools over MCP, answers over SSE at `/ask/stream` |
+| `scout/mcp-tools` | MCP servers scout calls: `docs` (semantic search over the docs) and `cluster` (read-only pods, deployments and events) |
+| `charts/scout`, `gitops/scout.yaml` | Helm chart (scout, both tool servers and their RBAC) and Argo CD Application |
 
 ## Quick start
 

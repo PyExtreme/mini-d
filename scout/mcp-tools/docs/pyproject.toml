@@ -1,0 +1,11 @@
+[project]
+name = "scout-docs"
+version = "0.1.1"
+description = "MCP server: semantic search over scout's docs"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastembed>=0.9.1",
+    "mcp>=2.4.1",
+    "numpy>=2.5.5",
+    "uvicorn[standard]>=0.55.0",
+]

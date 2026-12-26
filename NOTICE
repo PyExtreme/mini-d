@@ -6,8 +6,8 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 Third-party content
 -------------------
 
-scout/agent/data/ bundles documents used as the scout agent's sample
-retrieval corpus. They are copied unmodified from the projects below and
+scout/mcp-tools/docs/data/ bundles documents used as the scout agent's
+sample retrieval corpus. They are copied unmodified from the projects below and
 remain under their original licenses.
 
 k8s-configmap.md, k8s-deployment.md, k8s-pods.md, k8s-probes.md, k8s-service.md

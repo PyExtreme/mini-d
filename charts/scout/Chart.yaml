@@ -1,6 +1,6 @@
 apiVersion: v2
 name: scout
-description: scout RAG agent and its vector store
+description: scout agent and the MCP tool servers it calls
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.3.0
+appVersion: "0.3.0"
