@@ -1,0 +1,12 @@
+# Same simulator as mini-d, with its own model name so a response shows
+# which group answered.
+model: fallback/Qwen3-0.6B
+port: 8000
+mode: random
+max-num-seqs: 5
+max-model-len: 16384
+time-to-first-token: 200ms
+time-to-first-token-std-dev: 50ms
+inter-token-latency: 30ms
+inter-token-latency-std-dev: 5ms
+startup-duration: 10s

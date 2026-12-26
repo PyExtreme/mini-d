@@ -4,7 +4,7 @@ agent:
   replicas: 1
   image:
     repository: scout-agent
-    tag: "0.3.0"
+    tag: "0.4.0"
     pullPolicy: IfNotPresent
   model:
     baseUrl: http://sim-model-server/v1
@@ -54,6 +54,14 @@ tools:
         memory: 96Mi
       limits:
         memory: 256Mi
+
+# Send scout's model and tool calls through the AI gateway
+# (manifests/m5/ai-gateway) instead of straight to the Services. Needs
+# agentgateway and a key Secret made by its make-key.sh.
+gateway:
+  enabled: false
+  url: http://agentgateway-proxy.agentgateway-system:8090
+  keySecret: gateway-key-scout
 
 # HTTPRoute from the mini-d Gateway (manifests/m4/gateway.yaml) to scout.
 route:

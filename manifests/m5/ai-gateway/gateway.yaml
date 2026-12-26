@@ -1,0 +1,35 @@
+# One door for scout's model and tool traffic. Port 8090: k3s's Traefik holds
+# 80 and the M4 Envoy Gateway listens on 8080.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: agentgateway-proxy
+  namespace: agentgateway-system
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 8090
+      allowedRoutes:
+        namespaces:
+          from: All
+---
+# Every route needs a key: Authorization: Bearer <key>. The keys are ConfigMaps
+# with this label, holding a SHA-256 hash (make-key.sh), never the key itself.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: api-keys
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: agentgateway-proxy
+  traffic:
+    apiKeyAuthentication:
+      mode: Strict
+      configMapSelector:
+        matchLabels:
+          mini-d/gateway-key: "true"
