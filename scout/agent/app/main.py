@@ -1,5 +1,7 @@
 """scout v0: answer questions about Kubernetes and llm-d docs with retrieval + a model."""
 
+import asyncio
+import json
 import logging
 import os
 import re
@@ -9,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import StreamingResponse
 from fastembed import TextEmbedding
 from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, Field
@@ -22,6 +25,9 @@ MODEL_API_KEY = os.environ.get("SCOUT_MODEL_API_KEY", "not-needed")
 TOP_K = int(os.environ.get("SCOUT_TOP_K", "4"))
 CHUNK_CHARS = int(os.environ.get("SCOUT_CHUNK_CHARS", "1200"))
 EMBED_BATCH = int(os.environ.get("SCOUT_EMBED_BATCH", "4"))
+MAX_TOKENS = int(os.environ.get("SCOUT_MAX_TOKENS", "300"))
+# A stream that sends nothing for longer than a proxy's idle timeout gets cut.
+HEARTBEAT_SECONDS = float(os.environ.get("SCOUT_HEARTBEAT_SECONDS", "15"))
 
 log = logging.getLogger("scout")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -111,21 +117,31 @@ def retrieve(question: str, k: int) -> list[tuple[dict, float]]:
     return [(state["chunks"][i], float(scores[i])) for i in top]
 
 
-@app.post("/ask", response_model=AskResponse)
-async def ask(req: AskRequest) -> AskResponse:
-    hits = retrieve(req.question, req.top_k)
+def build_messages(question: str, hits: list[tuple[dict, float]]) -> list[dict]:
     context = "\n\n---\n\n".join(f"[{c['source']}]\n{c['text']}" for c, _ in hits)
-    messages = [
+    return [
         {
             "role": "system",
             "content": "Answer using only the context. Cite the [source] you used. "
             "If the context does not contain the answer, say so.",
         },
-        {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {req.question}"},
+        {"role": "user", "content": f"Context:\n{context}\n\nQuestion: {question}"},
     ]
+
+
+def to_sources(hits: list[tuple[dict, float]]) -> list[Source]:
+    return [
+        Source(source=c["source"], chunk=c["chunk"], score=round(s, 3), preview=c["text"][:160])
+        for c, s in hits
+    ]
+
+
+@app.post("/ask", response_model=AskResponse)
+async def ask(req: AskRequest) -> AskResponse:
+    hits = await asyncio.to_thread(retrieve, req.question, req.top_k)
     try:
         resp = await state["llm"].chat.completions.create(
-            model=MODEL_NAME, messages=messages, max_tokens=300
+            model=MODEL_NAME, messages=build_messages(req.question, hits), max_tokens=MAX_TOKENS
         )
     except OpenAIError as e:
         log.warning("model call failed: %s", e)
@@ -133,10 +149,76 @@ async def ask(req: AskRequest) -> AskResponse:
     return AskResponse(
         answer=resp.choices[0].message.content or "",
         model=resp.model,
-        sources=[
-            Source(source=c["source"], chunk=c["chunk"], score=round(s, 3), preview=c["text"][:160])
-            for c, s in hits
-        ],
+        sources=to_sources(hits),
+    )
+
+
+def sse(event: str, data) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+async def model_chunks(messages: list[dict]):
+    stream = await state["llm"].chat.completions.create(
+        model=MODEL_NAME, messages=messages, max_tokens=MAX_TOKENS, stream=True
+    )
+    async with stream:
+        async for chunk in stream:
+            yield chunk
+
+
+async def with_heartbeat(items, seconds: float):
+    """Yield from an async iterator, and None each time `seconds` pass without an item."""
+    pending = asyncio.ensure_future(anext(items))
+    try:
+        while True:
+            done, _ = await asyncio.wait({pending}, timeout=seconds)
+            if not done:
+                yield None
+                continue
+            try:
+                item = pending.result()
+            except StopAsyncIteration:
+                return
+            pending = asyncio.ensure_future(anext(items))
+            yield item
+    finally:
+        pending.cancel()
+
+
+async def stream_answer(question: str, hits: list[tuple[dict, float]]):
+    """SSE events: sources, then token per chunk, then done (or error). `: ping` while idle."""
+    t0 = time.monotonic()
+    yield sse("sources", [s.model_dump() for s in to_sources(hits)])
+    model, tokens, finish = MODEL_NAME, 0, None
+    try:
+        async for chunk in with_heartbeat(
+            model_chunks(build_messages(question, hits)), HEARTBEAT_SECONDS
+        ):
+            if chunk is None:
+                yield ": ping\n\n"
+                continue
+            model = chunk.model or model
+            if not chunk.choices:
+                continue
+            finish = chunk.choices[0].finish_reason or finish
+            if chunk.choices[0].delta.content:
+                tokens += 1
+                yield sse("token", {"text": chunk.choices[0].delta.content})
+    except OpenAIError as e:
+        log.warning("model stream failed after %d tokens: %s", tokens, e)
+        yield sse("error", {"detail": f"model call failed: {type(e).__name__}"})
+        return
+    log.info("stream done: %d tokens in %.1fs", tokens, time.monotonic() - t0)
+    yield sse("done", {"model": model, "tokens": tokens, "finish_reason": finish})
+
+
+@app.post("/ask/stream")
+async def ask_stream(req: AskRequest) -> StreamingResponse:
+    hits = await asyncio.to_thread(retrieve, req.question, req.top_k)
+    return StreamingResponse(
+        stream_answer(req.question, hits),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache"},
     )
 
 
