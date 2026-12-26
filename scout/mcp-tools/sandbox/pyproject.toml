@@ -1,0 +1,10 @@
+[project]
+name = "scout-sandbox"
+version = "0.1.0"
+description = "MCP server: run a Python snippet in a fresh Agent Sandbox"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "kubernetes>=37.0.3",
+    "mcp>=2.4.1",
+    "uvicorn[standard]>=0.55.0",
+]

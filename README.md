@@ -10,11 +10,13 @@ A small, end-to-end AI platform on Kubernetes, built one layer at a time to lear
 | `manifests/base`, `manifests/overlays/{sim,cpu-vllm,gpu-vllm}` | Model server in three variants via kustomize |
 | `manifests/m1`, `m3`, `m4`, `m5` | Phase manifests: simulator, GPU time-slicing, Gateway + llm-d router, slow simulator for streaming tests |
 | `manifests/m5/ai-gateway` | agentgateway in front of scout's model and MCP traffic: API keys, a token limit per key, fallback when mini-d is down |
+| `manifests/m5/sandbox` | gVisor and Agent Sandbox for scout's `run_python`: template, warm pool, no network in or out |
 | `picker` | Endpoint picker (Go): Envoy ext-proc server that routes on queue length, KV-cache use and prompt prefix |
 | `bench` | Benchmark: plain Service vs picker vs picker with prefix affinity, and `stream_rollout.py`, which counts the scout streams that survive a rollout |
 | `scout/agent` | Small agent (Python): searches the docs, calls tools over MCP, answers over SSE at `/ask/stream` |
-| `scout/mcp-tools` | MCP servers scout calls: `docs` (semantic search over the docs) and `cluster` (read-only pods, deployments and events) |
-| `charts/scout`, `gitops/scout.yaml` | Helm chart (scout, both tool servers and their RBAC, optional route through the AI gateway) and Argo CD Application |
+| `scout/mcp-tools` | MCP servers scout calls: `docs` (semantic search over the docs), `cluster` (read-only pods, deployments and events) and `sandbox` (`run_python`, each snippet in its own sandbox) |
+| `scout/sandbox-runtime` | What runs inside each sandbox: Python and a small HTTP server that runs the code |
+| `charts/scout`, `gitops/scout.yaml` | Helm chart (scout, the tool servers and their RBAC, optional route through the AI gateway) and Argo CD Application |
 
 ## Quick start
 

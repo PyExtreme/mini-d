@@ -64,4 +64,52 @@ spec:
         - group: agentgateway.dev
           kind: AgentgatewayBackend
           name: scout-cluster
-
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: scout-sandbox
+  namespace: agentgateway-system
+spec:
+  mcp:
+    targets:
+      - name: sandbox
+        static:
+          host: scout-sandbox.default.svc.cluster.local
+          port: 80
+          path: /mcp
+          protocol: StreamableHTTP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: scout-sandbox
+  namespace: agentgateway-system
+spec:
+  parentRefs:
+    - name: agentgateway-proxy
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /mcp/sandbox
+      backendRefs:
+        - group: agentgateway.dev
+          kind: AgentgatewayBackend
+          name: scout-sandbox
+---
+# A sandbox call is a claim plus up to 10 s of code, and the gateway gives an
+# MCP call 10 s by default. 30 s matches scout's own tool timeout.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: scout-sandbox-timeout
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: scout-sandbox
+  backend:
+    http:
+      requestTimeout: 30s

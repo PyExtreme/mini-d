@@ -1,0 +1,86 @@
+# What a run_python sandbox is: scout/sandbox-runtime under gVisor, no service
+# account token, read-only root, one small writable /workspace, and only the
+# sandbox tool server may connect to it.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: python
+  namespace: sandboxes
+spec:
+  podTemplate:
+    spec:
+      runtimeClassName: gvisor
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: python
+          image: scout-sandbox-runtime:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8888
+          env:
+            - name: SANDBOX_BASE_DIR
+              value: /workspace
+            - name: SANDBOX_EXEC_TIMEOUT_SECONDS
+              value: "30"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8888
+            periodSeconds: 1
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: workspace
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+  # Replaces the controller's default, which lets sandboxes reach the internet.
+  # No egress rules means no egress at all, DNS included.
+  networkPolicy:
+    ingress:
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: default
+            podSelector:
+              matchLabels:
+                app: scout-sandbox
+        ports:
+          - port: 8888
+            protocol: TCP
+  envVarsInjectionPolicy: Disallowed
+---
+# Sandboxes started ahead of time, so a claim gets a Ready one at once.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: python
+  namespace: sandboxes
+spec:
+  replicas: 2
+  sandboxTemplateRef:
+    name: python

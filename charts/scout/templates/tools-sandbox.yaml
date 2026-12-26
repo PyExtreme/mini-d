@@ -1,0 +1,114 @@
+{{- if .Values.tools.sandbox.enabled }}
+{{- $s := .Values.tools.sandbox }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scout-sandbox
+  labels:
+    app: scout-sandbox
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scout-sandbox
+  template:
+    metadata:
+      labels:
+        app: scout-sandbox
+        {{- include "scout.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: scout-sandbox
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: sandbox
+          image: "{{ $s.image.repository }}:{{ $s.image.tag }}"
+          imagePullPolicy: {{ $s.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: MCP_ALLOWED_HOSTS
+              value: {{ include "scout.mcpAllowedHosts" (dict "root" . "name" "scout-sandbox") | quote }}
+            - name: SANDBOX_NAMESPACE
+              value: {{ $s.namespace | quote }}
+            - name: SANDBOX_WARM_POOL
+              value: {{ $s.warmPool | quote }}
+            - name: SANDBOX_RUN_TIMEOUT_SECONDS
+              value: {{ $s.runTimeoutSeconds | quote }}
+          resources:
+            {{- toYaml $s.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scout-sandbox
+  labels:
+    app: scout-sandbox
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: scout-sandbox
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Claims only, in the sandbox namespace only. No pods, no exec: the sandbox
+# runtime is reached over its own HTTP port.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: scout-sandbox-claim
+  namespace: {{ $s.namespace }}
+  labels:
+    app: scout-sandbox
+    {{- include "scout.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["extensions.agents.x-k8s.io"]
+    resources: ["sandboxclaims"]
+    verbs: ["create", "get", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: scout-sandbox-claim
+  namespace: {{ $s.namespace }}
+  labels:
+    app: scout-sandbox
+    {{- include "scout.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: scout-sandbox-claim
+subjects:
+  - kind: ServiceAccount
+    name: scout-sandbox
+    namespace: {{ .Release.Namespace }}
+{{- end }}
