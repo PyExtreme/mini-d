@@ -7,6 +7,7 @@ import os
 import time
 from contextlib import AsyncExitStack, aclosing, asynccontextmanager, suppress
 
+import httpx2
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from mcp import Client
@@ -31,6 +32,7 @@ TOOL_ROUNDS = int(os.environ.get("SCOUT_TOOL_ROUNDS", "3"))  # model turns that 
 TOOL_CHOICE = os.environ.get("SCOUT_TOOL_CHOICE", "auto")  # "required" forces a call each round
 TOOL_TIMEOUT = float(os.environ.get("SCOUT_TOOL_TIMEOUT_SECONDS", "15"))
 TOOL_RESULT_CHARS = int(os.environ.get("SCOUT_TOOL_RESULT_CHARS", "2000"))
+MCP_API_KEY = os.environ.get("SCOUT_MCP_API_KEY")  # sent as a bearer token, e.g. to an AI gateway
 
 log = logging.getLogger("scout")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -81,13 +83,25 @@ def build_messages(question: str, hits: list[dict]) -> list[dict]:
     ]
 
 
+class Bearer(httpx2.Auth):
+    def __init__(self, token: str):
+        self.token = token
+
+    def auth_flow(self, request):
+        request.headers["Authorization"] = f"Bearer {self.token}"
+        yield request
+
+
 async def connect(stack: AsyncExitStack) -> dict:
     """Open a client to each MCP server and list its tools: {tool name: (client, tool)}.
     A server that can't be reached is left out, so its tools are missing for this request."""
 
     async def one(name: str, url: str):
         try:
-            client = await stack.enter_async_context(Client(url, read_timeout_seconds=TOOL_TIMEOUT))
+            auth = Bearer(MCP_API_KEY) if MCP_API_KEY else None
+            client = await stack.enter_async_context(
+                Client(url, auth=auth, read_timeout_seconds=TOOL_TIMEOUT)
+            )
             return [(t.name, (client, t)) for t in (await client.list_tools()).tools]
         except Exception as e:  # any failure here only means fewer tools
             log.warning("tool server %s (%s) unavailable: %r", name, url, e)

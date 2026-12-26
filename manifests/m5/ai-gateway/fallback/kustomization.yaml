@@ -1,0 +1,19 @@
+# Stand-in for a hosted API: one more simulator, outside mini-d's Service.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../overlays/sim
+namePrefix: fallback-
+labels:
+  - pairs:
+      mini-d/variant: fallback
+    includeSelectors: true
+    includeTemplates: true
+replicas:
+  - name: sim-model-server
+    count: 1
+configMapGenerator:
+  - name: sim-config
+    behavior: replace
+    files:
+      - config.yaml

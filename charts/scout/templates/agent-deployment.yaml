@@ -32,8 +32,23 @@ spec:
             - containerPort: 8080
               name: http
           env:
+            {{- if .Values.gateway.enabled }}
+            - name: SCOUT_MODEL_BASE_URL
+              value: {{ printf "%s/v1" .Values.gateway.url | quote }}
+            - name: SCOUT_MODEL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.gateway.keySecret }}
+                  key: key
+            - name: SCOUT_MCP_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.gateway.keySecret }}
+                  key: key
+            {{- else }}
             - name: SCOUT_MODEL_BASE_URL
               value: {{ .Values.agent.model.baseUrl | quote }}
+            {{- end }}
             - name: SCOUT_MODEL_NAME
               value: {{ .Values.agent.model.name | quote }}
             - name: SCOUT_TOP_K
@@ -41,7 +56,11 @@ spec:
             - name: SCOUT_MAX_TOKENS
               value: {{ .Values.agent.maxTokens | quote }}
             - name: SCOUT_MCP_SERVERS
+              {{- if .Values.gateway.enabled }}
+              value: {{ printf "docs=%[1]s/mcp/docs,cluster=%[1]s/mcp/cluster" .Values.gateway.url | quote }}
+              {{- else }}
               value: docs=http://scout-docs/mcp,cluster=http://scout-cluster/mcp
+              {{- end }}
             - name: SCOUT_TOOL_ROUNDS
               value: {{ .Values.agent.toolRounds | quote }}
             - name: SCOUT_TOOL_CHOICE

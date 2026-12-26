@@ -1,0 +1,101 @@
+# Model traffic. Groups are tried in order: mini-d first, the fallback only
+# while every mini-d provider is evicted. The fallback is a second simulator
+# (fallback/); README.md shows how to put a hosted API there instead.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata:
+  name: llm
+  namespace: agentgateway-system
+spec:
+  ai:
+    groups:
+      - providers:
+          - name: mini-d
+            openai:
+              model: Qwen/Qwen3-0.6B
+            host: sim-model-server.default.svc.cluster.local
+            port: 80
+            path: /v1/chat/completions
+      - providers:
+          - name: fallback
+            openai:
+              model: fallback/Qwen3-0.6B
+            host: fallback-sim-model-server.default.svc.cluster.local
+            port: 80
+            path: /v1/chat/completions
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: llm
+  namespace: agentgateway-system
+spec:
+  parentRefs:
+    - name: agentgateway-proxy
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /v1/chat/completions
+      backendRefs:
+        - group: agentgateway.dev
+          kind: AgentgatewayBackend
+          name: llm
+---
+# A provider that fails (5xx, no connection within 1 s) is skipped for 30 s.
+# The default connect deadline is several seconds, and a gone pod doesn't
+# refuse, it just never answers.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: llm-failover
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: agentgateway.dev
+      kind: AgentgatewayBackend
+      name: llm
+  backend:
+    tcp:
+      connectTimeout: 1s
+    health:
+      unhealthyCondition: "response.code >= 500"
+      eviction:
+        duration: 30s
+        consecutiveFailures: 1
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: llm-retry
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: llm
+  traffic:
+    retry:
+      attempts: 1
+      codes: [500, 502, 503, 504]
+---
+# Token budget per key (the `client` in its ConfigMap). Counted from the
+# usage the model reports, so the request that crosses it still finishes and
+# the next one gets 429 with retry-after. In-process: each proxy replica
+# counts on its own.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: llm-token-limit
+  namespace: agentgateway-system
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: llm
+  traffic:
+    rateLimit:
+      local:
+        - tokens: 20000
+          unit: Minutes
+          key: apiKey.client

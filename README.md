@@ -9,11 +9,12 @@ A small, end-to-end AI platform on Kubernetes, built one layer at a time to lear
 | `cluster/kind.yaml` | Local kind cluster (1 control plane, 2 workers) |
 | `manifests/base`, `manifests/overlays/{sim,cpu-vllm,gpu-vllm}` | Model server in three variants via kustomize |
 | `manifests/m1`, `m3`, `m4`, `m5` | Phase manifests: simulator, GPU time-slicing, Gateway + llm-d router, slow simulator for streaming tests |
+| `manifests/m5/ai-gateway` | agentgateway in front of scout's model and MCP traffic: API keys, a token limit per key, fallback when mini-d is down |
 | `picker` | Endpoint picker (Go): Envoy ext-proc server that routes on queue length, KV-cache use and prompt prefix |
 | `bench` | Benchmark: plain Service vs picker vs picker with prefix affinity, and `stream_rollout.py`, which counts the scout streams that survive a rollout |
 | `scout/agent` | Small agent (Python): searches the docs, calls tools over MCP, answers over SSE at `/ask/stream` |
 | `scout/mcp-tools` | MCP servers scout calls: `docs` (semantic search over the docs) and `cluster` (read-only pods, deployments and events) |
-| `charts/scout`, `gitops/scout.yaml` | Helm chart (scout, both tool servers and their RBAC) and Argo CD Application |
+| `charts/scout`, `gitops/scout.yaml` | Helm chart (scout, both tool servers and their RBAC, optional route through the AI gateway) and Argo CD Application |
 
 ## Quick start
 
