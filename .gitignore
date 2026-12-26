@@ -4,6 +4,6 @@ __pycache__/
 .oss/
 
 # Local only, never commit
-docs/
+/docs/
 cluster/aws/
 NOTES.md

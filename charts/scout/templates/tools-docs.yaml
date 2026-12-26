@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scout-docs
+  labels:
+    app: scout-docs
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scout-docs
+  template:
+    metadata:
+      labels:
+        app: scout-docs
+        {{- include "scout.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: scout-docs
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: docs
+          image: "{{ .Values.tools.docs.image.repository }}:{{ .Values.tools.docs.image.tag }}"
+          imagePullPolicy: {{ .Values.tools.docs.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: MCP_ALLOWED_HOSTS
+              value: {{ include "scout.mcpAllowedHosts" (dict "root" . "name" "scout-docs") | quote }}
+          resources:
+            {{- toYaml .Values.tools.docs.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # The index is built before the port opens.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scout-docs
+  labels:
+    app: scout-docs
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: scout-docs
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scout-cluster
+  labels:
+    app: scout-cluster
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scout-cluster
+  template:
+    metadata:
+      labels:
+        app: scout-cluster
+        {{- include "scout.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: scout-cluster
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cluster
+          image: "{{ .Values.tools.cluster.image.repository }}:{{ .Values.tools.cluster.image.tag }}"
+          imagePullPolicy: {{ .Values.tools.cluster.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: MCP_ALLOWED_HOSTS
+              value: {{ include "scout.mcpAllowedHosts" (dict "root" . "name" "scout-cluster") | quote }}
+          resources:
+            {{- toYaml .Values.tools.cluster.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scout-cluster
+  labels:
+    app: scout-cluster
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: scout-cluster
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- range $ns := .Values.tools.cluster.namespaces }}
+---
+# Read-only, and only these three kinds: no Secrets, ConfigMaps or pod logs.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: scout-cluster-read
+  namespace: {{ $ns }}
+  labels:
+    app: scout-cluster
+    {{- include "scout.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: scout-cluster-read
+  namespace: {{ $ns }}
+  labels:
+    app: scout-cluster
+    {{- include "scout.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: scout-cluster-read
+subjects:
+  - kind: ServiceAccount
+    name: scout-cluster
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
