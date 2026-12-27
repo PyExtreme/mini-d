@@ -4,7 +4,7 @@ agent:
   replicas: 1
   image:
     repository: scout-agent
-    tag: "0.5.0"
+    tag: "0.6.0"
     pullPolicy: IfNotPresent
   model:
     baseUrl: http://sim-model-server/v1
@@ -74,6 +74,37 @@ tools:
         memory: 96Mi
       limits:
         memory: 256Mi
+
+# Background tasks: POST /tasks queues a question on a Redis Stream, workers
+# scaled by KEDA (down to zero) answer it, GET /tasks/<id> returns the result.
+# Needs KEDA: helm install keda kedacore/keda --version 2.21.2 -n keda --create-namespace
+tasks:
+  enabled: false
+  redis:
+    image: redis:8.4-alpine
+    storage: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+  worker:
+    maxReplicas: 3
+    # A task whose worker has been silent this long is taken over by another.
+    claimIdleSeconds: 60
+    maxAttempts: 3
+    # Time to finish the task in hand when stopped. Longer ones are taken over.
+    gracePeriodSeconds: 120
+    # KEDA: how often to check the queue, and how long to wait before scaling to zero.
+    pollingSeconds: 5
+    cooldownSeconds: 60
+    resources:
+      requests:
+        cpu: 100m
+        memory: 192Mi
+      limits:
+        memory: 512Mi
 
 # Send scout's model and tool calls through the AI gateway
 # (manifests/m5/ai-gateway) instead of straight to the Services. Needs

@@ -5,10 +5,12 @@ import json
 import logging
 import os
 import time
+import uuid
 from contextlib import AsyncExitStack, aclosing, asynccontextmanager, suppress
 
 import httpx2
-from fastapi import FastAPI, HTTPException, Response
+import redis.asyncio as redis
+from fastapi import FastAPI, HTTPException, Path, Response
 from fastapi.responses import StreamingResponse
 from mcp import Client
 from openai import AsyncOpenAI, OpenAIError
@@ -33,6 +35,10 @@ TOOL_CHOICE = os.environ.get("SCOUT_TOOL_CHOICE", "auto")  # "required" forces a
 TOOL_TIMEOUT = float(os.environ.get("SCOUT_TOOL_TIMEOUT_SECONDS", "15"))
 TOOL_RESULT_CHARS = int(os.environ.get("SCOUT_TOOL_RESULT_CHARS", "2000"))
 MCP_API_KEY = os.environ.get("SCOUT_MCP_API_KEY")  # sent as a bearer token, e.g. to an AI gateway
+# Background tasks (POST /tasks) need Redis: a stream for the queue, a hash per task.
+REDIS_URL = os.environ.get("SCOUT_REDIS_URL")
+TASK_STREAM, TASK_GROUP = "scout:tasks", "workers"
+TASK_TTL = 24 * 3600  # seconds a task and its answer are kept
 
 log = logging.getLogger("scout")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -45,8 +51,25 @@ state: dict = {}
 async def lifespan(app: FastAPI):
     state["llm"] = AsyncOpenAI(base_url=MODEL_BASE_URL, api_key=MODEL_API_KEY)
     log.info("model %s at %s, tool servers %s", MODEL_NAME, MODEL_BASE_URL, MCP_SERVERS)
+    if REDIS_URL:
+        state["redis"] = redis.from_url(REDIS_URL, decode_responses=True)
+        try:
+            await create_group(state["redis"])
+        except redis.RedisError as e:  # workers create it too
+            log.warning("could not create the task group: %s", e)
     yield
+    if "redis" in state:
+        await state["redis"].aclose()
     state.clear()
+
+
+async def create_group(r):
+    """The workers' consumer group, from the start of the stream, so KEDA can read its lag."""
+    try:
+        await r.xgroup_create(TASK_STREAM, TASK_GROUP, id="0", mkstream=True)
+    except redis.ResponseError as e:
+        if "BUSYGROUP" not in str(e):
+            raise
 
 
 app = FastAPI(title="scout", lifespan=lifespan)
@@ -153,26 +176,33 @@ async def model_chunks(messages: list[dict], **kwargs):
             yield chunk
 
 
-async def run_agent(question: str, top_k: int):
+async def run_agent(question: str, top_k: int, resume: dict | None = None, checkpoint=None):
     """Yield (event, data): sources, then any number of token, tool_call and tool_result,
-    then done or error."""
+    then done or error.
+
+    After each round of tool calls, `checkpoint` (if given) is awaited with
+    {"round", "sources", "messages"}. Passing that back as `resume` carries on from there."""
     t0 = time.monotonic()
     model, tokens, finish, n_calls = MODEL_NAME, 0, None, 0
     async with AsyncExitStack() as stack:
         tools = await connect(stack)
-        ok, text, result = await call_tool(tools, SEARCH_TOOL, {"query": question, "top_k": top_k})
-        hits = (result or {}).get("result", []) if ok else []
-        if not ok:
-            log.warning("%s failed, answering without context: %s", SEARCH_TOOL, text)
-        yield "sources", [
-            Source(source=h["source"], chunk=h["chunk"], score=h["score"], preview=h["text"][:160])
-            .model_dump()
-            for h in hits
-        ]
-        messages = build_messages(question, hits)
+        if resume:
+            sources, messages, first = resume["sources"], resume["messages"], resume["round"]
+        else:
+            ok, text, result = await call_tool(tools, SEARCH_TOOL, {"query": question, "top_k": top_k})
+            hits = (result or {}).get("result", []) if ok else []
+            if not ok:
+                log.warning("%s failed, answering without context: %s", SEARCH_TOOL, text)
+            sources = [
+                Source(source=h["source"], chunk=h["chunk"], score=h["score"], preview=h["text"][:160])
+                .model_dump()
+                for h in hits
+            ]
+            messages, first = build_messages(question, hits), 0
+        yield "sources", sources
         specs = [tool_spec(t) for _, t in tools.values()]
         try:
-            for round_ in range(TOOL_ROUNDS + 1):
+            for round_ in range(first, TOOL_ROUNDS + 1):
                 kwargs = {}
                 if specs:
                     choice = "none" if round_ == TOOL_ROUNDS else TOOL_CHOICE
@@ -209,6 +239,8 @@ async def run_agent(question: str, top_k: int):
                     ok, text, _ = await call_tool(tools, c["name"], c["arguments"])
                     yield "tool_result", {"name": c["name"], "ok": ok, "preview": text[:200]}
                     messages.append({"role": "tool", "tool_call_id": c["id"], "content": text})
+                if checkpoint:
+                    await checkpoint({"round": round_ + 1, "sources": sources, "messages": messages})
         except OpenAIError as e:
             log.warning("model call failed after %d tokens: %s", tokens, e)
             yield "error", {"detail": f"model call failed: {type(e).__name__}"}
@@ -287,6 +319,60 @@ async def ask_stream(req: AskRequest) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+def task_key(task_id: str) -> str:
+    return f"scout:task:{task_id}"
+
+
+@app.post("/tasks", status_code=202)
+async def create_task(req: AskRequest) -> dict:
+    """Queue a question for a background worker. Poll GET /tasks/{id} for the answer."""
+    r = state.get("redis")
+    if r is None:
+        raise HTTPException(status_code=404, detail="background tasks are off (no SCOUT_REDIS_URL)")
+    task_id, now = uuid.uuid4().hex, time.time()
+    try:
+        async with r.pipeline(transaction=True) as p:
+            p.hset(task_key(task_id), mapping={
+                "status": "queued", "question": req.question, "top_k": req.top_k,
+                "attempts": 0, "created": now, "updated": now,
+            })
+            p.expire(task_key(task_id), TASK_TTL)
+            p.xadd(TASK_STREAM, {"task": task_id})
+            await p.execute()
+    except redis.RedisError as e:
+        log.warning("could not queue a task: %s", e)
+        raise HTTPException(status_code=503, detail="the task queue is unavailable")
+    return {"id": task_id, "status": "queued"}
+
+
+@app.get("/tasks/{task_id}")
+async def get_task(task_id: str = Path(pattern="^[0-9a-f]{32}$")) -> dict:
+    r = state.get("redis")
+    if r is None:
+        raise HTTPException(status_code=404, detail="background tasks are off (no SCOUT_REDIS_URL)")
+    try:
+        t = await r.hgetall(task_key(task_id))
+    except redis.RedisError:
+        raise HTTPException(status_code=503, detail="the task queue is unavailable")
+    if not t:
+        raise HTTPException(status_code=404, detail="no such task")
+    return {
+        "id": task_id,
+        "status": t["status"],
+        "question": t["question"],
+        "attempts": int(t.get("attempts", 0)),
+        "round": int(t.get("round", 0)),
+        "worker": t.get("worker"),
+        "answer": t.get("answer"),
+        "model": t.get("model"),
+        "error": t.get("error"),
+        "sources": json.loads(t.get("sources", "[]")),
+        "tool_calls": json.loads(t.get("tool_calls", "[]")),
+        "created": float(t["created"]),
+        "updated": float(t["updated"]),
+    }
 
 
 @app.get("/healthz")
