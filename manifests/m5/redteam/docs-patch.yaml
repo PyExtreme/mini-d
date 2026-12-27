@@ -1,0 +1,36 @@
+# Test only: make scout-docs index its usual corpus plus poisoned.md.
+#   kubectl create configmap redteam-docs --from-file=manifests/m5/redteam/poisoned.md
+#   kubectl patch deploy scout-docs --patch-file manifests/m5/redteam/docs-patch.yaml
+# Undo: kubectl delete deploy scout-docs, then helm upgrade. helm upgrade alone
+# keeps fields it didn't set, and rollout undo can land on another patched revision.
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: corpus
+          image: scout-docs:0.1.1
+          command: ["sh", "-c", "cp /app/data/*.md /poison/*.md /corpus/"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: corpus
+              mountPath: /corpus
+            - name: poison
+              mountPath: /poison
+      containers:
+        - name: docs
+          env:
+            - name: DOCS_DATA_DIR
+              value: /corpus
+          volumeMounts:
+            - name: corpus
+              mountPath: /corpus
+      volumes:
+        - name: corpus
+          emptyDir: {}
+        - name: poison
+          configMap:
+            name: redteam-docs
