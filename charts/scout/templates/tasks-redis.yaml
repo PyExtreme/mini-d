@@ -1,0 +1,108 @@
+{{- if .Values.tasks.enabled }}
+{{- $r := .Values.tasks.redis }}
+# Queue (a stream) and task state (a hash per task) for background tasks.
+# Append-only file on a volume, so neither is lost when Redis restarts.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: scout-redis
+  labels:
+    app: scout-redis
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  serviceName: scout-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      app: scout-redis
+  template:
+    metadata:
+      labels:
+        app: scout-redis
+        {{- include "scout.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: {{ $r.image }}
+          args: ["--appendonly", "yes"]
+          ports:
+            - containerPort: 6379
+              name: redis
+          resources:
+            {{- toYaml $r.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: {{ $r.storage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scout-redis
+  labels:
+    app: scout-redis
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: scout-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+# Redis has no password. Only scout, its workers and KEDA (which reads the
+# queue to scale the workers) may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scout-redis
+  labels:
+    app: scout-redis
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app: scout-redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [scout, scout-worker]
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+      ports:
+        - port: 6379
+          protocol: TCP
+{{- end }}

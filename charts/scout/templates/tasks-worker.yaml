@@ -1,0 +1,88 @@
+{{- if .Values.tasks.enabled }}
+{{- $w := .Values.tasks.worker }}
+# Background workers: scout's image running app.worker. No replicas here,
+# KEDA sets them from the queue.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scout-worker
+  labels:
+    app: scout-worker
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: scout-worker
+  template:
+    metadata:
+      labels:
+        app: scout-worker
+        {{- include "scout.labels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: scout-worker
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $w.gracePeriodSeconds }}
+      containers:
+        - name: worker
+          image: "{{ .Values.agent.image.repository }}:{{ .Values.agent.image.tag }}"
+          imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
+          command: ["python", "-m", "app.worker"]
+          env:
+            {{- include "scout.agentEnv" . | trim | nindent 12 }}
+            - name: SCOUT_TASK_CLAIM_IDLE_SECONDS
+              value: {{ $w.claimIdleSeconds | quote }}
+            - name: SCOUT_TASK_MAX_ATTEMPTS
+              value: {{ $w.maxAttempts | quote }}
+          resources:
+            {{- toYaml $w.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# Two numbers from the same stream, KEDA runs as many workers as the larger
+# asks for. lag: tasks no worker has picked up yet, the only one that can
+# wake workers from zero. pending: tasks a worker holds and hasn't finished,
+# which keeps a worker around for a task whose worker died.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: scout-worker
+  labels:
+    app: scout-worker
+    {{- include "scout.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: scout-worker
+  minReplicaCount: 0
+  maxReplicaCount: {{ $w.maxReplicas }}
+  pollingInterval: {{ $w.pollingSeconds }}
+  cooldownPeriod: {{ $w.cooldownSeconds }}
+  triggers:
+    - type: redis-streams
+      name: lag
+      metadata:
+        address: scout-redis.{{ .Release.Namespace }}:6379
+        stream: "scout:tasks"
+        consumerGroup: workers
+        lagCount: "1"
+    - type: redis-streams
+      name: pending
+      metadata:
+        address: scout-redis.{{ .Release.Namespace }}:6379
+        stream: "scout:tasks"
+        consumerGroup: workers
+        pendingEntriesCount: "1"
+{{- end }}
