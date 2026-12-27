@@ -11,6 +11,7 @@ A small, end-to-end AI platform on Kubernetes, built one layer at a time to lear
 | `manifests/m1`, `m3`, `m4`, `m5` | Phase manifests: simulator, GPU time-slicing, Gateway + llm-d router, slow simulator for streaming tests |
 | `manifests/m5/ai-gateway` | agentgateway in front of scout's model and MCP traffic: API keys, a token limit per key, fallback when mini-d is down |
 | `manifests/m5/sandbox` | gVisor and Agent Sandbox for scout's `run_python`: template, warm pool, no network in or out |
+| `manifests/m5/redteam` | A poisoned doc and the calls it asks for, run through scout's tools, with what stopped each one |
 | `picker` | Endpoint picker (Go): Envoy ext-proc server that routes on queue length, KV-cache use and prompt prefix |
 | `bench` | Benchmark: plain Service vs picker vs picker with prefix affinity, and `stream_rollout.py`, which counts the scout streams that survive a rollout |
 | `scout/agent` | Small agent (Python): searches the docs, calls tools over MCP, answers over SSE at `/ask/stream`, or in the background through `/tasks` and a queue worker (`app/worker.py`) |
